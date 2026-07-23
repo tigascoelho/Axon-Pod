@@ -1,5 +1,6 @@
 #include "sensor.h"
 #include <MPU6050.h>
+#include <Wire.h>
 
 // Instância estática privada dentro do arquivo de implementação
 static MPU6050 mpu;
@@ -20,26 +21,47 @@ static bool readWhoAmIByte(uint8_t i2cAddr, uint8_t *out) {
 }
 
 void SensorManager::init() {
-  if (!i2cDevicePresent(0x68)) {
-    imuInitialized_ = false;
-    return;
-  }
+    Serial.println("[SENSOR] Inicializando MPU6050...");
 
-  mpu.initialize();
+    Wire.begin(21, 22);
+    Wire.setClock(100000);
+    delay(20);
 
-  uint8_t whoFull = 0;
-  bool haveWho = readWhoAmIByte(0x68, &whoFull);
-  bool knownWho = haveWho && (whoFull == 0x68 || whoFull == 0x70 || whoFull == 0x72);
+    // Verifica se existe um dispositivo em 0x68 
+    if (!i2cDevicePresent(0x68)) {
+        Serial.println("[SENSOR] Dispositivo I2C não encontrado em 0x68.");
+        imuInitialized_ = false;
+        return;
+    }
 
-  if (!knownWho || !mpu.testConnection()) {
-    imuInitialized_ = false;
-    return;
-  }
+    
+    // Inicializa MPU
+    mpu.initialize();
 
-  // Configura as escalas nativas máximas para futebol de alta intensidade
-  configureRegisters();
-  
-  imuInitialized_ = true;
+    uint8_t who = 0;
+
+    if (!readWhoAmIByte(0x68, &who)) {
+        Serial.println("[SENSOR] Erro ao ler WHO_AM_I.");
+        imuInitialized_ = false;
+        return;
+    }
+
+    Serial.printf("[SENSOR] WHO_AM_I = 0x%02X\n", who);
+
+    // Aceita tanto o original como o clone
+    if (who != 0x68 && who != 0x70 && who != 0x72) {
+        Serial.println("[SENSOR] Sensor desconhecido.");
+        imuInitialized_ = false;
+        return;
+    }
+
+    configureRegisters();
+
+    Serial.println("[SENSOR] MPU6050 inicializado.");
+    
+    imuInitialized_ = true;
+    
+    calibrate();
 }
 
 void SensorManager::configureRegisters() {
@@ -67,6 +89,7 @@ void SensorManager::calibrate() {
 
   if (!imuInitialized_) return;
   
+  Serial.println("[SENSOR] Calibrando MPU6050...");
   // Calibração crua (estática) enquanto o jogador está parado a colocar a caneleira
   for (int i = 0; i < samples; i++) {
     int16_t ax, ay, az, gx, gy, gz;

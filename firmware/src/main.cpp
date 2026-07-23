@@ -1,3 +1,4 @@
+
 #include <Arduino.h>
 #include "config.h"
 #include "sensor.h"          // Substituído pelo novo SensorManager
@@ -29,9 +30,10 @@ void setup() {
   gSensorManager.init();  // 2. Acorda a I2C e configura o MPU6050 para ±16G
   delay(300); // Pequena pausa para estabilizar a I2C
   gSessionManager.init(); // 3. Monta o sistema de ficheiros LittleFS na Flash
+  Serial.println("Antes do BLE.");
   delay(100); // Pequena pausa para estabilizar a Flash
   gBleServer.init();      // 4. Inicializar o hardware e os serviços Bluetooth aqui!
-
+  Serial.println("Depois do BLE.");
   Serial.println("[MAIN] Axon Tracker Inicializado em Modo Offline com Sucesso.");
 }
 
@@ -45,7 +47,7 @@ void loop() {
   gPowerManager.update(nowMs);
 
     // 3. Gestão do BLE: desliga no modo jogo, reativa no modo sync/idle
-    static bool bleWasShutdown = false;
+   /* static bool bleWasShutdown = false;
     if (gSessionManager.getState() == STATE_IMU_TRACKING) {
       if (!bleWasShutdown) {
         gBleServer.shutdown();
@@ -57,5 +59,7 @@ void loop() {
         bleWasShutdown = false;
       }
       gBleServer.handle();
-    }
+    } */
 }
+
+
