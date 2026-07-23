@@ -47,19 +47,7 @@ void loop() {
   gPowerManager.update(nowMs);
 
     // 3. Gestão do BLE: desliga no modo jogo, reativa no modo sync/idle
-   /* static bool bleWasShutdown = false;
-    if (gSessionManager.getState() == STATE_IMU_TRACKING) {
-      if (!bleWasShutdown) {
-        gBleServer.shutdown();
-        bleWasShutdown = true;
-      }
-    } else {
-      if (bleWasShutdown) {
-        gBleServer.init();
-        bleWasShutdown = false;
-      }
-      gBleServer.handle();
-    } */
+  gBleServer.handle();
 }
 
 

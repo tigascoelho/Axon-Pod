@@ -1,4 +1,5 @@
 #include "ble_server.h"
+#include "ble_protocol.h"
 
 CommandCallbacks::CommandCallbacks(SessionManager& sessionManager,
                                    BLEServerManager& bleManager)
@@ -287,38 +288,48 @@ void BLEServerManager::sendFileChunk()
 
 void CommandCallbacks::onWrite(BLECharacteristic* pCharacteristic)
 {
+    Serial.println("[BLE] onWrite chamado.");
     std::string value = pCharacteristic->getValue();
-
+    Serial.printf("[BLE] Bytes recebidos: %d\n", value.length());
+    
     if (value.empty())
     {
+        Serial.println("[BLE] Valor vazio recebido.");
         return;
     }
 
+    for (size_t i = 0; i < value.length(); i++)
+    {
+        Serial.printf("%02X ", (uint8_t)value[i]);
+    }
+    Serial.println();
+
     uint8_t command = static_cast<uint8_t>(value[0]);
 
-    switch (command)
-    {
-        case 0x01:
-            sessionManager_.startSession();
-            break;
+    switch (static_cast<BleCommand>(command))
+{
+    case BleCommand::START_SESSION:
+        sessionManager_.startSession();
+        break;
 
-        case 0x02:
-            sessionManager_.stopSession();
-            break;
+    case BleCommand::STOP_SESSION:
+        sessionManager_.stopSession();
+        break;
 
-        case 0x03:
-            bleManager_.startFileSync();
-            break;
+    case BleCommand::SYNC_SESSION:
+        bleManager_.startFileSync();
+        break;
 
-        case 0x04:
-            sessionManager_.resetSession();
-            break;
-        
-        case 0x05:
-            Serial.println("[BLE] Ping.");
+    case BleCommand::RESET_SESSION:
+        sessionManager_.resetSession();
+        break;
 
-        default:
-            Serial.printf("[BLE] Comando desconhecido: %c\n", value[0]);
-            break;
+    case BleCommand::PING:
+        Serial.println("[BLE] Ping.");
+        break;
+
+    default:
+        Serial.printf("[BLE] Comando desconhecido: 0x%02X\n", command);
+        break;
     }
 }

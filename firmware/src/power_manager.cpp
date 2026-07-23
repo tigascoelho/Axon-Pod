@@ -62,7 +62,7 @@ void PowerManager::requestState(State newState) {
 
     case STATE_IMU_TRACKING: // MODO JOGO (Offline total)
       setCpuFrequencyMhz(80);  // 80MHz poupa imensa bateria e chega para ler a IMU
-      BLEDevice::deinit(true); // DESLIGA BLUETOOTH (Anti-Brownout)
+      //BLEDevice::deinit(true); // DESLIGA BLUETOOTH (Anti-Brownout)
       WiFi.mode(WIFI_OFF);     // DESLIGA WI-FI (Anti-Brownout)
       if (POWER_DEBUG_LOGS) {
         Serial.println("[Power] Rádios desligados fisicamente. Modo Jogo Ativo.");
