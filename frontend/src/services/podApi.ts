@@ -1,190 +1,292 @@
-/**
- * POD API SERVICE
- * Connects to the ESP32 Wearable Pod over local Wi-Fi.
- */
+import { BLE_UUIDS } from './bleUuids';
 
-let POD_BASE_URL = import.meta.env.VITE_POD_BASE_URL || 'http://192.168.4.1';
+export type PodConnectionState = 'disconnected' | 'connecting' | 'connected' | 'disconnecting' | 'error';
 
-export function setPodBaseUrl(url: string) {
-  POD_BASE_URL = url;
+export interface PodConnectionEvent {
+  state: PodConnectionState;
+  deviceId?: string;
+  message?: string;
 }
 
-/**
- * Fetch wrapper with AbortController for strict timeouts and retries.
- */
-async function fetchWithRetry(url: string, options: RequestInit = {}, retries = 3, timeoutMs = 2000) {
-  for (let i = 0; i < retries; i++) {
-    const controller = new AbortController();
-    const id = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(url, { ...options, signal: controller.signal });
-      clearTimeout(id);
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || `HTTP ${response.status}`);
-      }
-      return response;
-    } catch (err: any) {
-      clearTimeout(id);
-      if (i === retries - 1) throw err;
-      // short backoff
-      await new Promise(r => setTimeout(r, 200 * (i + 1)));
+export type PodStatus = {
+  state: number;
+  battery: number;
+  recording: boolean;
+}
+
+export type PodStatusListener = (status: PodStatus) => void;
+export type PodDataListener = (chunk: Uint8Array) => void;
+export type PodConnectionListener = (connection: PodConnectionEvent) => void;
+
+export type PodUnsubscribe = () => void;
+
+export interface PodApi {
+  connect(): Promise<void>;
+  disconnect(): Promise<void>;
+  isConnected(): boolean;
+  getConnectionState(): PodConnectionState;
+  startSession(): Promise<void>;
+  stopSession(): Promise<void>;
+  syncSession(): Promise<void>;
+  onStatus(listener: PodStatusListener): PodUnsubscribe;
+  onData(listener: PodDataListener): PodUnsubscribe;
+  onConnection(listener: PodConnectionListener): PodUnsubscribe;
+
+}
+
+function createNotImplemented(action: string): never {
+  throw new Error(`Not implemented: ${action}`);
+}
+
+function createPodApiStub(): PodApi {
+  const statusListeners = new Set<PodStatusListener>();
+  const dataListeners = new Set<PodDataListener>();
+  const connectionListeners = new Set<PodConnectionListener>();
+  
+  let connected = false;
+  let state: PodConnectionState = 'disconnected';
+
+  function subscribe<T>(
+    listeners: Set<T>,
+    listener: T
+  ): PodUnsubscribe {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }
+  
+  let device: BluetoothDevice | null = null;
+
+  let server: BluetoothRemoteGATTServer | null = null;
+
+  let service: BluetoothRemoteGATTService | null = null;
+
+  let commandCharacteristic: BluetoothRemoteGATTCharacteristic | null = null;
+
+  let statusCharacteristic: BluetoothRemoteGATTCharacteristic | null = null;
+
+  let dataCharacteristic: BluetoothRemoteGATTCharacteristic | null = null;
+
+  function notifyConnection() {
+  const event: PodConnectionEvent = {
+    state,
+    deviceId: device?.name,
+  };
+
+  connectionListeners.forEach(listener => listener(event));
+  }
+
+  function handleStatusNotification(event: Event) {
+
+    const characteristic =
+        event.target as BluetoothRemoteGATTCharacteristic;
+
+    if (!characteristic.value)
+        return;
+
+    const value = characteristic.value;
+
+    const status: PodStatus = {
+
+        state: value.getUint8(0),
+
+        battery: value.getUint8(1),
+
+        recording: value.getUint8(2) === 1
+
+    };
+
+    statusListeners.forEach(listener => listener(status));
+
+  }
+
+  function handleDataNotification(event: Event) {
+
+    const characteristic =
+        event.target as BluetoothRemoteGATTCharacteristic;
+
+    if (!characteristic.value)
+        return;
+
+    const chunk = new Uint8Array(characteristic.value.buffer);
+
+    dataListeners.forEach(listener => listener(chunk));
+
+  }
+
+  async function sendCommand(command: number): Promise<void> {
+
+    if (!connected || !commandCharacteristic) {
+      throw new Error("Pod não está ligado.");
     }
-  }
-  throw new Error('Unreachable');
+
+    const packet = new Uint8Array([command]);
+
+    await commandCharacteristic.writeValue(packet);
+
+  }   
+
+  return {
+    async connect() {
+
+      if (connected) return;
+
+      state = "connecting";
+      notifyConnection();
+
+      try {
+
+        if (!navigator.bluetooth) {
+          throw new Error("Web Bluetooth não suportado neste browser.");
+        }
+
+        device = await navigator.bluetooth.requestDevice({
+        filters: [
+        {
+            services: [BLE_UUIDS.SERVICE]
+        }
+        ]
+        });
+
+        device.addEventListener("gattserverdisconnected", () => {
+
+          if (statusCharacteristic) {
+            statusCharacteristic.removeEventListener(
+              "characteristicvaluechanged",
+              handleStatusNotification
+            );
+          }
+          
+          if (dataCharacteristic) {
+            dataCharacteristic.removeEventListener(
+              "characteristicvaluechanged",
+              handleDataNotification
+            );
+          }
+
+          connected = false;
+          state = "disconnected";
+
+          server = null;
+          service = null;
+
+          commandCharacteristic = null;
+          statusCharacteristic = null;
+          dataCharacteristic = null;
+
+          console.log("[BLE] Disconnected");
+
+          notifyConnection();
+        });
+
+        if (!device.gatt) {
+          throw new Error("GATT não disponível no dispositivo.");
+        }
+        
+        server = await device.gatt.connect();
+
+        service = await server.getPrimaryService(
+            BLE_UUIDS.SERVICE
+        );
+
+        commandCharacteristic =
+        await service.getCharacteristic(BLE_UUIDS.COMMAND);
+
+        statusCharacteristic =
+        await service.getCharacteristic(BLE_UUIDS.STATUS);
+
+        dataCharacteristic =
+        await service.getCharacteristic(BLE_UUIDS.DATA);
+
+        await statusCharacteristic.startNotifications();
+
+        statusCharacteristic.addEventListener(
+          "characteristicvaluechanged",
+          handleStatusNotification
+        );
+
+        await dataCharacteristic.startNotifications();
+
+        dataCharacteristic.addEventListener(
+          "characteristicvaluechanged",
+          handleDataNotification
+        );
+
+        connected = true;
+        state = "connected";
+        
+        notifyConnection();
+
+        console.log("[BLE] Connected to", device.name);
+
+      }
+
+      catch (err) {
+
+        connected = false;
+        state = "error";
+
+        throw err;
+
+      }
+    },
+
+    async disconnect() {
+
+      if (!connected || !server) {
+        return;
+      }
+
+      state = "disconnecting";
+      notifyConnection();
+
+      server.disconnect();
+
+    },
+
+    isConnected() {
+      return connected;
+    },
+
+    getConnectionState() {
+      return state;
+    },
+
+    async startSession() {
+
+      await sendCommand(0x01);
+
+      console.log("[BLE] START_SESSION enviado.");
+
+    },
+
+    async stopSession() {
+
+      await sendCommand(0x02);
+      console.log("[BLE] STOP_SESSION enviado.");
+
+      },
+
+    async syncSession() {
+
+      await sendCommand(0x03);
+
+      console.log("[BLE] SYNC_SESSION enviado.");
+    },
+
+    onStatus(listener) {
+      return subscribe(statusListeners, listener);
+    },
+
+    onData(listener) {
+      return subscribe(dataListeners, listener);
+    },
+
+    onConnection(listener) {
+      return subscribe(connectionListeners, listener);
+    },
+  };
 }
 
-export const podApi = {
-  /**
-   * GET /ping
-   * Simple connectivity check. Returns 200 OK.
-   */
-  async ping() {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/ping`, {}, 1, 1500);
-    return res.text();
-  },
+export const podApi: PodApi = createPodApiStub();
 
-  /**
-   * GET /status
-   * Returns connection state, battery, and session info.
-   */
-  async getStatus() {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/status`, {}, 2, 2000);
-    return res.json();
-  },
-
-  /**
-   * POST /session/start
-   * Starts recording on the pod.
-   */
-  async startSession() {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/session/start`, { method: 'POST' });
-    return res.json();
-  },
-
-  /**
-   * POST /session/stop
-   * Stops recording on the pod.
-   */
-  async stopSession() {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/session/stop`, { method: 'POST' });
-    return res.json();
-  },
-
-  /**
-   * GET /session/latest
-   * Returns metadata about the last recorded session on the pod.
-   */
-  async getLatestSession() {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/session/latest`);
-    return res.json();
-  },
-
-  /**
-   * GET /session/events
-   * Returns buffered IMU events (or latest chunk).
-   */
-  async getSessionEvents() {
-    // Fast polling endpoint: 1 try, 1000ms timeout
-    const res = await fetchWithRetry(`${POD_BASE_URL}/session/events`, {}, 1, 1000);
-    return res.json();
-  },
-
-  /**
-   * POST /session/ack
-   * Acknowledges variables stored on pod so it clears past session data.
-   */
-  async ackSession(sessionId: string) {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/session/ack?sessionId=${encodeURIComponent(sessionId)}`, { method: 'POST' });
-    return res.json();
-  },
-
-  /**
-   * POST /wifi/config
-   * Saves WiFi credentials to the ESP32.
-   */
-  async setWifiConfig(ssid: string, pass: string) {
-    const res = await fetchWithRetry(`${POD_BASE_URL}/wifi/config`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ssid, pass })
-    }, 2, 3000);
-    return res.json();
-  }
-};
-
-/**
- * MOCK POD API
- * Simulates pod behavior for development without hardware.
- */
-let mockState = 'IDLE';
-let mockSessionId = '';
-export const mockPodApi = {
-  async ping() {
-    await new Promise(r => setTimeout(r, 100));
-    return "pong";
-  },
-
-  async getStatus() {
-    await new Promise(r => setTimeout(r, 600));
-    return {
-      deviceId: 'axon-v1-001',
-      firmware: '1.0.4',
-      state: mockState,
-      batteryPct: 82,
-      pendingSync: mockState === 'DONE',
-      sessionId: mockSessionId || 'UP001423_001',
-      connected: true
-    };
-  },
-
-  async startSession() {
-    await new Promise(r => setTimeout(r, 400));
-    if (mockState !== 'IDLE') throw new Error('Not IDLE');
-    mockState = 'RECORDING';
-    mockSessionId = 'S' + Date.now();
-    return { ok: true, state: 'ARMED', sessionId: mockSessionId };
-  },
-
-  async stopSession() {
-    await new Promise(r => setTimeout(r, 400));
-    if (mockState !== 'RECORDING' && mockState !== 'ARMED') throw new Error('Not recording');
-    mockState = 'DONE';
-    return { ok: true, state: 'DONE', sessionId: mockSessionId };
-  },
-
-  async getLatestSession() {
-    await new Promise(r => setTimeout(r, 800));
-    return {
-      sessionId: mockSessionId || 'UP001423_001',
-      state: mockState,
-      pending: mockState === 'DONE',
-      metrics: {
-        steps: 1234, distance: 863.8, maxSpeed: 18.2,
-        sprints: 5, impacts: 12, duration: 3600.0,
-        zones: { low: 120, med: 45, high: 15 }
-      }
-    };
-  },
-
-  async getSessionEvents() {
-    await new Promise(r => setTimeout(r, 300));
-    return [
-      { timestamp: Date.now(), type: 'pass', peakAccel: Math.random() * 15 + 10, duration: 120 }
-    ];
-  },
-
-  async ackSession(sessionId: string) {
-    await new Promise(r => setTimeout(r, 400));
-    if (mockSessionId !== sessionId) throw new Error('Session mismatch');
-    mockState = 'IDLE';
-    mockSessionId = '';
-    return { ok: true, cleared: sessionId };
-  },
-
-  async setWifiConfig(ssid: string, pass: string) {
-    await new Promise(r => setTimeout(r, 1000));
-    return { ok: true };
-  }
-};
 
