@@ -1,56 +1,5 @@
 /**
- * BACKEND API SERVICE
- * Connects to the cloud backend (Supabase/REST).
- */
-
-const BACKEND_URL = import.meta.env.VITE_BACKEND_API_URL || '';
-
-export const backendApi = {
-  async getSessions() {
-    const res = await fetch(`${BACKEND_URL}/sessions`);
-    if (!res.ok) throw new Error('Could not fetch sessions');
-    return res.json();
-  },
-
-  async getProgress(period: 'weekly' | 'monthly') {
-    const res = await fetch(`${BACKEND_URL}/progress?period=${period}`);
-    if (!res.ok) throw new Error('Could not fetch progress');
-    return res.json();
-  },
-
-  async getRecords() {
-    const res = await fetch(`${BACKEND_URL}/records`);
-    if (!res.ok) throw new Error('Could not fetch records');
-    return res.json();
-  },
-
-  async getProfile() {
-    const res = await fetch(`${BACKEND_URL}/profile`);
-    if (!res.ok) throw new Error('Could not fetch profile');
-    return res.json();
-  },
-
-  async updateProfile(profile: any) {
-    const res = await fetch(`${BACKEND_URL}/profile`, {
-      method: 'POST',
-      body: JSON.stringify(profile)
-    });
-    if (!res.ok) throw new Error('Failed to update profile');
-    return res.json();
-  },
-
-  async uploadSession(sessionData: any) {
-    const res = await fetch(`${BACKEND_URL}/sessions/upload`, {
-      method: 'POST',
-      body: JSON.stringify(sessionData)
-    });
-    if (!res.ok) throw new Error('Failed to upload session');
-    return res.json();
-  }
-};
-
-/**
- * MOCK BACKEND API
+ * LOCAL APP DATA API
  * Returns standard demo data for UI development.
  */
 export const mockBackendApi = {
@@ -96,6 +45,9 @@ export const mockBackendApi = {
     return { success: true, session: newSession };
   }
 };
+
+// Keep compatibility for existing imports.
+export const backendApi = mockBackendApi;
 
 /* ── MOCK DATA STORAGE ── */
 

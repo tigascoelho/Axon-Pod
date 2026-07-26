@@ -34,9 +34,8 @@ function SettingsRow({ label, sub, right }) {
 
 export default function SettingsPage() {
   const [notifications, setNotifications] = useState(true);
-  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [autoReconnect, setAutoReconnect] = useState(true);
   const [highContrast, setHighContrast] = useState(false);
-  const [apiUrl, setApiUrl] = useState('http://localhost:8000');
   const [saved, setSaved] = useState(false);
 
   const handleSave = () => {
@@ -57,26 +56,20 @@ export default function SettingsPage() {
           <p className="text-text-muted text-xs uppercase tracking-widest font-medium mb-2">Connection</p>
           <div className="card">
             <SettingsRow
-              label="Backend URL"
-              sub="FastAPI server address"
+              label="Transport"
+              sub="Web Bluetooth (BLE)"
               right={
-                <input
-                  id="input-api-url"
-                  type="url"
-                  value={apiUrl}
-                  onChange={(e) => setApiUrl(e.target.value)}
-                  className="bg-surface border border-border rounded-input px-3 py-1.5 text-xs text-text-primary font-mono w-40 focus:outline-none focus:border-accent transition-colors"
-                />
+                <span className="text-xs text-text-muted font-mono">BLE</span>
               }
             />
             <SettingsRow
-              label="Auto Refresh"
-              sub="Poll server every 30s"
+              label="Auto Reconnect"
+              sub="Try reconnecting when pod disconnects"
               right={
                 <Toggle
-                  id="toggle-auto-refresh"
-                  checked={autoRefresh}
-                  onChange={setAutoRefresh}
+                  id="toggle-auto-reconnect"
+                  checked={autoReconnect}
+                  onChange={setAutoReconnect}
                 />
               }
             />

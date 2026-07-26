@@ -38,7 +38,7 @@ function createNotImplemented(action: string): never {
   throw new Error(`Not implemented: ${action}`);
 }
 
-function createPodApiStub(): PodApi {
+function createPodApi(): PodApi {
   const statusListeners = new Set<PodStatusListener>();
   const dataListeners = new Set<PodDataListener>();
   const connectionListeners = new Set<PodConnectionListener>();
@@ -225,6 +225,8 @@ function createPodApiStub(): PodApi {
         connected = false;
         state = "error";
 
+        notifyConnection();
+        
         throw err;
 
       }

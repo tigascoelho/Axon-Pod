@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { usePodStatus } from '../hooks/usePodStatus';
-import { useLiveEvents } from '../hooks/useLiveEvents';
+import { useLiveEvents } from '../hooks/usePodData';
 import { useSyncSession, SYNC_STAGES } from '../hooks/useSyncSession';
 import { BatteryIndicator, SyncStatusCard } from '../components/DeviceComponents';
 import Spinner from '../components/Spinner';
@@ -76,7 +76,14 @@ function PodVisual({ state, battery }) {
 }
 
 export default function TrainingPage() {
-  const { podStatus, loading: podLoading, isConnected, checkNow, battery, state: podState } = usePodStatus();
+  const {
+    loading: podLoading,
+    isConnected,
+    isConnecting,
+    connect,
+    battery,
+    state: podState,
+  } = usePodStatus();
   const { stage, progress, error: syncError, startSync, reset: resetSync, isSyncing } = useSyncSession();
   
   const { liveEvents, clearEvents } = useLiveEvents(podState);
@@ -117,7 +124,6 @@ export default function TrainingPage() {
       await api.pod.startSession();
       setElapsed(0);
       clearEvents();
-      checkNow();
     } catch (e) {
       console.error(e);
       alert('Failed to start session');
@@ -127,28 +133,29 @@ export default function TrainingPage() {
   const handleStop = async () => {
     try {
       await api.pod.stopSession();
-      checkNow();
     } catch (e) {
       console.error(e);
       alert('Failed to stop session');
     }
   };
 
-  const handleNewTraining = async () => {
-    try {
-      if (podStatus?.sessionId) {
-         await api.pod.ackSession(podStatus.sessionId);
-      }
-    } catch (e) {
-      console.warn(e);
-    }
+  const handleNewTraining = () => {
     setElapsed(0);
     resetSync();
-    checkNow();
+  };
+
+  const handleConnect = async () => {
+    try {
+      await connect();
+    } catch (e) {
+      console.error(e);
+      alert('Failed to connect pod');
+    }
   };
 
   const getStatusLabel = () => {
-    if (podLoading && !podStatus) return 'Searching for Axon Pod...';
+    if (isConnecting) return 'Connecting to Axon Pod...';
+    if (podLoading) return 'Searching for Axon Pod...';
     if (!isConnected) return 'Pod not detected. Power it on to begin.';
     if (!userReady && isConnected) return 'Device found. Tap Connect to link.';
     if (isSyncing) return 'Transferring High-Precision Data...';
@@ -169,7 +176,7 @@ export default function TrainingPage() {
            <p className="text-text-muted text-xs text-center px-8 mt-2">
              Connection to Axon Pod temporarily dropped. Your pod is still recording. Ensure it's nearby.
            </p>
-           <button onClick={checkNow} className="btn-secondary mt-6 px-6 py-2">Try Reconnect</button>
+           <button onClick={handleConnect} className="btn-secondary mt-6 px-6 py-2">Try Reconnect</button>
         </div>
       )}
 
@@ -248,9 +255,11 @@ export default function TrainingPage() {
               <button 
                 onClick={() => {
                   setUserReady(true);
-                  if (!isConnected) checkNow();
+                  if (!isConnected) {
+                    handleConnect();
+                  }
                 }} 
-                disabled={podLoading && !podStatus}
+                disabled={podLoading || isConnecting}
                 className="btn-primary w-full py-4 flex items-center justify-center gap-2"
               >
                 {podLoading && !isConnected ? <Spinner size="sm" /> : (
@@ -267,7 +276,7 @@ export default function TrainingPage() {
                  className="btn-primary w-full py-4 flex items-center justify-center gap-2 opacity-50"
                >
                  <Spinner size="sm" />
-                 Connecting...
+                   Connecting...
                </button>
             ) : (
               <button 

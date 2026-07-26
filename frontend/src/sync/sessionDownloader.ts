@@ -7,10 +7,10 @@ export class SessionDownloader {
     private chunks: Uint8Array[] = [];
 
     private resolveDownload?: (data: Uint8Array) => void;
-
     private rejectDownload?: (error: Error) => void;
 
-    private unsubscribe?: () => void;
+    private unsubscribeData?: () => void;
+    private unsubscribeConnection?: () => void;
 
     private timeoutId?: ReturnType<typeof setTimeout>;
     
@@ -20,18 +20,26 @@ export class SessionDownloader {
             this.timeoutId = undefined;
         }
         
+        this.unsubscribeData?.();
+        this.unsubscribeConnection?.();
+
+        this.unsubscribeData = undefined;
+        this.unsubscribeConnection = undefined;
+
         this.chunks = [];
         this.resolveDownload = undefined;
         this.rejectDownload = undefined;
-        this.unsubscribe = undefined;
-    }
+    }   
 
     private buildResult(): Uint8Array {
+        
         const totalSize = this.chunks.reduce(
             (sum, current) => sum + current.length,
             0
         );
+        
         const result = new Uint8Array(totalSize);
+        
         let offset = 0;
 
         for (const part of this.chunks) {
@@ -55,14 +63,14 @@ export class SessionDownloader {
             this.resolveDownload = resolve;
             this.rejectDownload = reject;
 
-            this.unsubscribe = podApi.onData((chunk) => {
+            this.unsubscribeData = podApi.onData((chunk) => {
 
                 const isEOF = 
                     chunk.length === EOF.length && 
                     chunk[0] === EOF[0] && 
                     chunk[1] === EOF[1] && 
                     chunk[2] === EOF[2];
-                    
+
                 if (isEOF) {
                     console.log("[Downloader] EOF recebido.");
                     const result = this.buildResult();
@@ -76,6 +84,21 @@ export class SessionDownloader {
                 console.log(`[Downloader] Chunk ${this.chunks.length} (${chunk.length} bytes)`);
             });
 
+            this.unsubscribeConnection = podApi.onConnection((event) => {
+                if (
+                    event.state === "disconnected" ||
+                    event.state === "error"
+                ) {
+                    console.warn("[Downloader] Ligação BLE perdida.");
+                
+                    const reject = this.rejectDownload;
+                    this.cleanup();
+                    reject?.(new Error("Ligação BLE perdida durante sincronização."));
+                }
+            });
+                
+            
+
             try {
                 console.log("[Downloader] A iniciar sincronização.");
                 this.timeoutId = setTimeout(() => {
@@ -84,7 +107,9 @@ export class SessionDownloader {
                     console.warn("[Downloader] Timeout durante sincronização.");
                     reject?.(new Error("Timeout durante sincronização."));
                 }, 30000);
+                
                 await podApi.syncSession();
+           
             } catch (err) {
                 const reject = this.rejectDownload;
                 this.cleanup();
@@ -94,22 +119,31 @@ export class SessionDownloader {
         });
     }
 
-    async downloadAsFile(fileName: "session.bin"): Promise<void> {
+    async downloadAsFile(fileName: string = "session.bin"): Promise<void> {
        const data = await this.download();
+    
+       const buffer = data.buffer.slice(
+            data.byteOffset, 
+            data.byteOffset + data.byteLength
+        ) as ArrayBuffer;
 
-       const blob = new Blob([data], { type: "application/octet-stream" });
+
+       const blob = new Blob([buffer], { type: "application/octet-stream" });
        
        const url = URL.createObjectURL(blob);
 
-       const a = document.createElement("a");
-       a.href = url;
-       a.download = fileName;
-       document.body.appendChild(a);
-       a.click();
-       document.body.removeChild(a);
+       try {
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = fileName;
 
-        URL.revokeObjectURL(url);
-        console.log(`[Downloader] Download salvo como ${fileName}`);
-    }
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
 
+            console.log(`[Downloader] Download salvo como ${fileName}`);
+       }finally {
+            URL.revokeObjectURL(url);
+       }
+    }   
 }

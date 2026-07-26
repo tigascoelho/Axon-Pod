@@ -1,31 +1,42 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../services/dataSource';
 
 export default function PodSelector({ open, onClose, onConnect }) {
-  const [scanning, setScanning] = useState(false);
-  const [hostInput, setHostInput] = useState('');
-  const [result, setResult] = useState(null);
+  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const unsubscribe = api.pod.onConnection((connection) => {
+      if (connection.state === 'connected') {
+        setConnecting(false);
+        onConnect?.();
+        onClose?.();
+      }
+
+      if (connection.state === 'error' || connection.state === 'disconnected') {
+        setConnecting(false);
+      }
+    });
+
+    return unsubscribe;
+  }, [open, onClose, onConnect]);
 
   if (!open) return null;
 
-  const handleDetect = async () => {
-    setScanning(true);
+  const handleConnect = async () => {
+    setConnecting(true);
     setError(null);
-    setResult(null);
-    try {
-      const pong = await api.pod.ping();
-      setResult({ host: 'default', info: pong });
-    } catch (e) {
-      setError('No pod detected at default address');
-    } finally {
-      setScanning(false);
-    }
-  };
 
-  const handleConnectManual = () => {
-    if (!hostInput) return setError('Enter host (e.g. http://192.168.4.1)');
-    onConnect(hostInput.trim());
+    try {
+      await api.pod.connect();
+    } catch (e) {
+      setError('Failed to connect via Web Bluetooth. Keep the pod nearby and try again.');
+      setConnecting(false);
+    } finally {
+      setConnecting(false);
+    }
   };
 
   return (
@@ -37,30 +48,18 @@ export default function PodSelector({ open, onClose, onConnect }) {
         </div>
 
         <div className="mb-3">
-          <p className="text-[12px] text-text-muted">Try auto-detect or enter the pod HTTP host manually.</p>
+          <p className="text-[12px] text-text-muted">Connect directly using Web Bluetooth.</p>
         </div>
 
-        <div className="flex gap-2 mb-3">
-          <button onClick={handleDetect} className="btn-secondary flex-1 py-2" disabled={scanning}>
-            {scanning ? 'Scanning...' : 'Detect Default Pod'}
-          </button>
-          <button onClick={() => { setHostInput('http://192.168.4.1'); setError(null); }} className="btn-secondary py-2">Use Common IP</button>
-        </div>
-
-        <div className="mb-3">
-          <input value={hostInput} onChange={(e) => setHostInput(e.target.value)} placeholder="http://192.168.4.1" className="w-full p-2 rounded border border-border bg-surface-2" />
-        </div>
-
-        {result && (
-          <div className="mb-3 p-2 rounded bg-accent/5 border border-accent/10">Detected pod: {JSON.stringify(result)}</div>
-        )}
         {error && (
           <div className="mb-3 text-sm text-danger">{error}</div>
         )}
 
         <div className="flex justify-end gap-2">
           <button onClick={onClose} className="btn-secondary py-2">Cancel</button>
-          <button onClick={handleConnectManual} className="btn-primary py-2">Connect</button>
+          <button onClick={handleConnect} className="btn-primary py-2" disabled={connecting}>
+            {connecting ? 'Connecting...' : 'Connect Pod'}
+          </button>
         </div>
       </div>
     </div>

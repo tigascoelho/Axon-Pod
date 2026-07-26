@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useDevice, DEVICE_STATES, SYNC_STAGES } from '../lib/DeviceContext';
 import PodSelector from './PodSelector';
 
@@ -194,8 +194,17 @@ export function PendingSessionBanner() {
 
 /* ── DEVICE PANEL (for Profile) ── */
 export function DevicePanel() {
-  const { deviceState, batteryLevel, lastSync, connectPod } = useDevice();
+  const { deviceState, batteryLevel, lastSync } = useDevice();
   const isOnline = deviceState === DEVICE_STATES.CONNECTED;
+  const [showPodSelector, setShowPodSelector] = useState(false);
+
+  const openPodSelector = () => {
+    setShowPodSelector(true);
+  };
+
+  const closePodSelector = () => {
+    setShowPodSelector(false);
+  };
 
   return (
     <div className="card border-border/40 relative overflow-hidden">
@@ -256,7 +265,11 @@ export function DevicePanel() {
           ⚙️
         </button>
       </div>
-        <PodSelector open={showPodSelector} onClose={closePodSelector} onConnect={connectToPodHost} />
+        <PodSelector
+          open={showPodSelector}
+          onClose={closePodSelector}
+          onConnect={closePodSelector}
+        />
     </div>
   );
 }

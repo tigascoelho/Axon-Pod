@@ -1,68 +1,71 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { api } from '../services/dataSource';
+import { useEffect, useState } from "react";
+import { api } from "../services/dataSource";
+import type {
+  PodConnectionState,
+  PodStatus,
+} from "../services/podApi";
+
+const DEFAULT_STATUS: PodStatus = {
+  state: 0,
+  battery: 0,
+  recording: false,
+};
+
+const POD_STATE_LABELS: Record<number, string> = {
+  0: "OFFLINE",
+  1: "IDLE",
+  2: "ARMED",
+  3: "RECORDING",
+  4: "OFFLINE_RECORDING",
+  5: "DONE",
+};
 
 export function usePodStatus() {
-  const [podStatus, setPodStatus] = useState<any>(null);
-  const [isConnected, setIsConnected] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const failureCount = useRef(0);
-  const isPolling = useRef(false);
-  const lastState = useRef('OFFLINE');
-
-  const fetchStatus = useCallback(async () => {
-    if (isPolling.current) return;
-    isPolling.current = true;
-    
-    try {
-      const data = await api.pod.getStatus();
-      const connected = !!data.connected;
-      setPodStatus(data);
-      // Only mark connected when the pod explicitly reports it's connected.
-      if (connected) {
-        setIsConnected(true);
-        lastState.current = data.state || lastState.current;
-        failureCount.current = 0; // reset on success
-        setError(null);
-      } else {
-        // Pod responded but reports not connected; treat as a soft failure.
-        failureCount.current += 1;
-        if (failureCount.current >= 3) {
-          setIsConnected(false);
-          lastState.current = data.state || lastState.current;
-          setError('Pod not connected');
-        }
-      }
-    } catch (err: any) {
-      failureCount.current += 1;
-      
-      // Fallback logic: allow brief misses (e.g., 2 dropped packets) before declaring offline
-      if (failureCount.current >= 3) {
-        setIsConnected(false);
-        lastState.current = 'OFFLINE';
-        setError(err.message || 'Pod disconnected');
-      }
-    } finally {
-      if (loading) setLoading(false);
-      isPolling.current = false;
-    }
-  }, [loading]);
+  const [status, setStatus] = useState<PodStatus>(DEFAULT_STATUS);
+  const [connectionState, setConnectionState] =
+    useState<PodConnectionState>(api.pod.getConnectionState());
+  const [hasStatus, setHasStatus] = useState(false);
 
   useEffect(() => {
-    fetchStatus();
-    // 1000ms polling for real-time reactivity, but prevents stacked requests via isPolling lock
-    const interval = setInterval(fetchStatus, 1000); 
-    return () => clearInterval(interval);
-  }, [fetchStatus]);
+    const unsubscribeStatus = api.pod.onStatus((newStatus) => {
+      setStatus(newStatus);
+      setHasStatus(true);
+    });
+
+    const unsubscribeConnection = api.pod.onConnection((connection) => {
+      setConnectionState(connection.state);
+    });
+
+    return () => {
+      unsubscribeStatus();
+      unsubscribeConnection();
+    };
+  }, []);
+
+  const state = POD_STATE_LABELS[status.state] ?? "OFFLINE";
+
+  async function checkNow() {
+    if (!api.pod.isConnected()) {
+      await api.pod.connect();
+    }
+  }
 
   return {
-    podStatus,
-    loading,
-    error,
-    isConnected,
-    battery: podStatus?.batteryPct || 0,
-    state: isConnected ? (podStatus?.state || 'IDLE') : (lastState.current === 'RECORDING' || lastState.current === 'ARMED' ? 'OFFLINE_RECORDING' : 'OFFLINE'),
-    checkNow: fetchStatus
+    status,
+    podStatus: status,
+    connectionState,
+    loading:
+      connectionState === "connecting" ||
+      (!hasStatus && connectionState !== "connected"),
+    isConnected: connectionState === "connected",
+    isConnecting: connectionState === "connecting",
+    hasError: connectionState === "error",
+    checkNow,
+    connect: api.pod.connect,
+    disconnect: api.pod.disconnect,
+    battery: status.battery,
+    podState: status.state,
+    state,
+    isRecording: status.recording,
   };
 }
