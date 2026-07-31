@@ -34,10 +34,6 @@ export interface PodApi {
 
 }
 
-function createNotImplemented(action: string): never {
-  throw new Error(`Not implemented: ${action}`);
-}
-
 function createPodApi(): PodApi {
   const statusListeners = new Set<PodStatusListener>();
   const dataListeners = new Set<PodDataListener>();
@@ -226,7 +222,7 @@ function createPodApi(): PodApi {
         state = "error";
 
         notifyConnection();
-        
+
         throw err;
 
       }
@@ -289,6 +285,6 @@ function createPodApi(): PodApi {
   };
 }
 
-export const podApi: PodApi = createPodApiStub();
+export const podApi: PodApi = createPodApi();
 
 

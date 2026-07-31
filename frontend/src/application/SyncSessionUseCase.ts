@@ -8,6 +8,7 @@ import type { SessionData } from "../types/session";
 import type { SessionMetrics } from "../types/sessionMetrics";
 
 import type { StoredSession } from "../repository/sessionRepository";
+import { backendApi } from "../services/backendApi";
 export interface SyncResult {
 
     success: boolean;
@@ -59,6 +60,17 @@ export class SyncSessionUseCase {
 
         const stored = this.repository.save(session, metrics);
 
+        // liga ao caminho que a UI realmente lê
+        await backendApi.uploadSession({
+            date: new Date().toISOString().slice(0, 10),
+            time: new Date().toTimeString().slice(0, 5),
+            duration: /* metrics.duration formatado */,
+            type: 'Pod Session',
+            intensity: /* deriva de metrics.maxAcceleration, por ex. */,
+            battery: /* se tiveres */,
+            stats: { /* mapear a partir de metrics */ },
+            status: 'ready',
+        });
         //--------------------------------------------------
         // Resultado
         //--------------------------------------------------

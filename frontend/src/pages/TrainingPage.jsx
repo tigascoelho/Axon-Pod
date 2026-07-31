@@ -88,9 +88,9 @@ export default function TrainingPage() {
   
   const { liveEvents, clearEvents } = useLiveEvents(podState);
   
-  const isTraining = podState === 'ARMED' || podState === 'RECORDING' || podState === 'OFFLINE_RECORDING';
-  const isFinished = podState === 'DONE';
-  const isIdle = podState === 'IDLE' || podState === 'OFFLINE';
+  const isTraining = isRecording;
+  const isFinished = podState === 'SYNC' && !isRecording;
+  const isIdle = podState === 'IDLE';
 
   const isOfflineDrop = podState === 'OFFLINE_RECORDING';
 

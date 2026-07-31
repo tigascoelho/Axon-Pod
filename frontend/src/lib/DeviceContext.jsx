@@ -73,7 +73,7 @@ export function DeviceProvider({ children }) {
       api.pod.onStatus((status) => {
         setBatteryLevel(status.battery);
 
-        setSyncPending(!status.recording);
+        setSyncPending(status.state === 2 && !status.recording);
       });
 
     return () => {

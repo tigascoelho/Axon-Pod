@@ -12,12 +12,10 @@ const DEFAULT_STATUS: PodStatus = {
 };
 
 const POD_STATE_LABELS: Record<number, string> = {
-  0: "OFFLINE",
-  1: "IDLE",
-  2: "ARMED",
-  3: "RECORDING",
-  4: "OFFLINE_RECORDING",
-  5: "DONE",
+  0: "IDLE",
+  1: "TRACKING",
+  2: "SYNC",
+  
 };
 
 export function usePodStatus() {
