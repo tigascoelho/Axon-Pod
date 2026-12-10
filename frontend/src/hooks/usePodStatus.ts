@@ -1,21 +1,21 @@
 import { useEffect, useState } from "react";
 import { api } from "../services/dataSource";
+import { POD_STATE } from "../services/podApi";
 import type {
   PodConnectionState,
   PodStatus,
 } from "../services/podApi";
 
 const DEFAULT_STATUS: PodStatus = {
-  state: 0,
+  state: POD_STATE.IDLE,
   battery: 0,
   recording: false,
 };
 
 const POD_STATE_LABELS: Record<number, string> = {
-  0: "IDLE",
-  1: "TRACKING",
-  2: "SYNC",
-  
+  [POD_STATE.IDLE]: "IDLE",
+  [POD_STATE.TRACKING]: "TRACKING",
+  [POD_STATE.BLE_SYNC]: "SYNC",
 };
 
 export function usePodStatus() {
@@ -40,7 +40,12 @@ export function usePodStatus() {
     };
   }, []);
 
-  const state = POD_STATE_LABELS[status.state] ?? "OFFLINE";
+  // Sem ligação BLE o pod está OFFLINE; um código que não conhecemos é UNKNOWN
+  // (firmware mais recente que a app), não OFFLINE.
+  const state =
+    connectionState !== "connected"
+      ? "OFFLINE"
+      : POD_STATE_LABELS[status.state] ?? "UNKNOWN";
 
   async function checkNow() {
     if (!api.pod.isConnected()) {
