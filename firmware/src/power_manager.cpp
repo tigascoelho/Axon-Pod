@@ -87,7 +87,7 @@ int PowerManager::readBatteryPercent() const {
   float raw = (float)sum / BATTERY_SAMPLES;
   
   // Traduz a leitura analógica para a voltagem real da célula LiPo
-  float voltage = (raw / 4095.0f) * 3.3f * BATTERY_DIVIDER;
+  float voltage = (raw / BATTERY_ADC_MAX) * BATTERY_ADC_VREF * BATTERY_DIVIDER;
   
   // Mapeia usando os novos limites do config.h
   int pct = (int)(((voltage - BATTERY_V_MIN) / (BATTERY_V_MAX - BATTERY_V_MIN)) * 100.0f);
