@@ -48,6 +48,8 @@ struct __attribute__((__packed__)) IMURecord {
 
 // ─── New Device States ──────────────────────────────────────────
 // Os estados reais que o teu hardware vai gerir agora
+// Enviados como byte 0 da característica de status BLE.
+// Manter em sincronia com POD_STATE em frontend/src/services/podApi.ts.
 enum State { 
   STATE_IDLE,          // Ligado, à espera do comando da App para começar
   STATE_IMU_TRACKING,  // Modo Jogo: Wi-Fi/BLE desligados, a gravar na Flash a 100Hz

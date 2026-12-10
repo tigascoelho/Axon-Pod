@@ -6,6 +6,7 @@ import React, {
 } from "react";
 
 import { api } from "../services/dataSource";
+import { POD_STATE } from "../services/podApi";
 
 const DeviceContext = createContext(null);
 
@@ -73,7 +74,9 @@ export function DeviceProvider({ children }) {
       api.pod.onStatus((status) => {
         setBatteryLevel(status.battery);
 
-        setSyncPending(status.state === 2 && !status.recording);
+        setSyncPending(
+          status.state === POD_STATE.BLE_SYNC && !status.recording
+        );
       });
 
     return () => {

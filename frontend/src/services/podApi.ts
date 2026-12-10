@@ -8,6 +8,16 @@ export interface PodConnectionEvent {
   message?: string;
 }
 
+// Espelha `enum State` em firmware/src/config.h (byte 0 da característica de status).
+// Manter a ordem igual à do firmware.
+export const POD_STATE = {
+  IDLE: 0,      // STATE_IDLE
+  TRACKING: 1,  // STATE_IMU_TRACKING
+  BLE_SYNC: 2,  // STATE_BLE_SYNC
+} as const;
+
+export type PodStateCode = (typeof POD_STATE)[keyof typeof POD_STATE];
+
 export type PodStatus = {
   state: number;
   battery: number;
