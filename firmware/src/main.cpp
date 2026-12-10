@@ -1,7 +1,8 @@
 
 #include <Arduino.h>
 #include "config.h"
-#include "sensor.h"          // Substituído pelo novo SensorManager
+#include "sensor.h"
+#include "imu_mpu6050.h"     // IMU concreta desta placa (ESP32 + MPU-6050)
 #include "power_manager.h"
 #include "session_manager.h"
 #include "session_recorder.h" 
@@ -9,7 +10,8 @@
 
 // Instâncias Globais dos teus Gestores de Hardware e Estado
 PowerManager     gPowerManager;
-SensorManager    gSensorManager;
+ImuMpu6050       gImu;
+SensorManager    gSensorManager(gImu);
 SessionRecorder  gSessionRecorder;
 
 SessionManager   gSessionManager(gPowerManager, gSensorManager, gSessionRecorder); // 1. Instanciar o gestor de sessão globalmente
@@ -21,13 +23,13 @@ void setup() {
   delay(1000); // Pequena pausa para estabilizar a tensão na Serial
 
   // Configuração nativa e estável do ADC para leitura da LiPo (Evita flutuações)
-  analogReadResolution(12);
+  analogReadResolution(BATTERY_ADC_BITS);
   analogSetAttenuation(ADC_11db);
 
   // Inicialização encadeada dos módulos (Ordem Crítica de Hardware)
   gPowerManager.init();   // 1. Garante que os rádios arrancam em OFF (Anti-brownout)
   delay(100); // Pequena pausa para estabilizar a tensão da LiPo
-  gSensorManager.init();  // 2. Acorda a I2C e configura o MPU6050 para ±16G
+  gSensorManager.init();  // 2. Acorda a I2C e configura a IMU para ±16G
   delay(300); // Pequena pausa para estabilizar a I2C
   gSessionManager.init(); // 3. Monta o sistema de ficheiros LittleFS na Flash
   Serial.println("Antes do BLE.");
